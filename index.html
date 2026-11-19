@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Expression Monitor</title>
+<style>
+  :root {
+    --bg:        #0b1114;
+    --panel:     #111c21;
+    --panel-2:   #16242a;
+    --line:      #23383f;
+    --text:      #dfe9ec;
+    --muted:     #7f989f;
+    --signal:    #5fd0c5;
+    --warn:      #e0a458;
+    --bad:       #d9685f;
+
+    --angry:    #e0655c;
+    --disgust:  #8fbf62;
+    --fear:     #a98cd6;
+    --happy:    #f0c059;
+    --neutral:  #8aa2ab;
+    --sad:      #5f9bd0;
+    --surprise: #e08fb8;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    padding: calc(28px + env(safe-area-inset-top, 0px)) 20px calc(40px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+    color: var(--text);
+    font-family: "IBM Plex Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .shell { max-width: 1020px; margin: 0 auto; }
+
+  header { margin-bottom: 22px; }
+  h1 {
+    font-size: clamp(20px, 3.4vw, 27px);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    margin: 0 0 4px;
+  }
+  header p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    max-width: 62ch;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  /* ---- video stage ---- */
+  .stage-wrap { padding: 12px; }
+  .stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #050a0c;
+    border-radius: 9px;
+    overflow: hidden;
+  }
+  .stage video,
+  .stage canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .stage video { object-fit: cover; }
+  .stage canvas { pointer-events: none; }
+  .stage.mirrored video,
+  .stage.mirrored canvas { transform: scaleX(-1); }
+
+  .stage-msg {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    padding: 24px;
+    background: rgba(5, 10, 12, 0.88);
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .stage-msg.show { display: flex; }
+  .stage-msg strong { color: var(--text); font-weight: 600; display: block; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 12px 4px;
+  }
+
+  button, select {
+    font: inherit;
+    font-size: 13.5px;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled), select:hover { border-color: #33525c; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary {
+    background: var(--signal);
+    border-color: var(--signal);
+    color: #06211f;
+    font-weight: 600;
+  }
+  button.primary:hover:not(:disabled) { background: #74dcd1; border-color: #74dcd1; }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+  select { max-width: 220px; }
+
+  .toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 10px 14px 14px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .toggles label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .toggles input { accent-color: var(--signal); width: 15px; height: 15px; }
+
+  /* ---- readout ---- */
+  .readout { padding: 18px 20px 20px; }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex: none;
+  }
+  .status[data-state="live"] .dot { background: var(--signal); }
+  .status[data-state="warn"] .dot { background: var(--warn); }
+  .status[data-state="error"] .dot { background: var(--bad); }
+  .status[data-state="error"] { color: var(--bad); }
+
+  .reading {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 2px;
+  }
+  .reading-emoji { font-size: 34px; line-height: 1; }
+  .reading-label {
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-transform: capitalize;
+    color: var(--reading-color, var(--text));
+  }
+  .reading-conf {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin-bottom: 20px;
+    min-height: 20px;
+  }
+
+  .sub-head {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+
+  .history {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    min-height: 34px;
+    margin-bottom: 22px;
+  }
+  .history-item {
+    width: 30px; height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    animation: pop 180ms ease-out;
+  }
+  @keyframes pop {
+    from { transform: scale(0.6); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .history-item { animation: none; }
+    .bar-fill { transition: none; }
+  }
+
+  .bar-row {
+    display: grid;
+    grid-template-columns: 74px 1fr 42px;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    margin-bottom: 7px;
+  }
+  .bar-label { color: var(--muted); text-transform: capitalize; }
+  .bar-track {
+    display: block;
+    height: 8px;
+    background: #0d181c;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    display: block;
+    height: 100%;
+    width: 0%;
+    border-radius: 5px;
+    background: var(--c, var(--signal));
+  }
+  .bar-pct { text-align: right; color: var(--muted); }
+  .bar-row.lead .bar-label,
+  .bar-row.lead .bar-pct { color: var(--text); }
+
+  .meta {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .endpoint {
+    margin-top: 14px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .endpoint input {
+    font: inherit;
+    font-size: 13px;
+    flex: 1;
+    min-width: 0;
+    color: var(--text);
+    background: #0d181c;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  footer {
+    margin-top: 18px;
+    color: var(--muted);
+    font-size: 12.5px;
+    max-width: 70ch;
+  }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header>
+    <h1>Expression Monitor</h1>
+    <p>Reads your webcam, sends each frame to the model, and shows which of the seven expressions it scores highest.</p>
+  </header>
+
+  <div class="layout">
+
+    <section class="panel stage-wrap" aria-label="Camera">
+      <div class="stage" id="stage">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="stage-msg show" id="stageMsg"><strong>Camera off</strong><span>Select Start camera to begin.</span></div>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" class="primary">Start camera</button>
+        <button id="pauseBtn" disabled>Pause</button>
+        <button id="stopBtn" disabled>Stop camera</button>
+        <select id="deviceSelect" aria-label="Camera source" hidden></select>
+      </div>
+
+      <div class="toggles">
+        <label><input type="checkbox" id="mirrorChk" checked> Mirror preview</label>
+        <label><input type="checkbox" id="smoothChk" checked> Smooth results</label>
+        <label><input type="checkbox" id="boxChk" checked> Show face box</label>
+      </div>
+    </section>
+
+    <section class="panel readout" aria-label="Results">
+      <div class="status" id="status" data-state="idle" role="status" aria-live="polite">
+        <span class="dot"></span><span id="statusText">Waiting to start</span>
+      </div>
+
+      <div class="reading">
+        <span class="reading-emoji" id="readEmoji" aria-hidden="true">–</span>
+        <span class="reading-label" id="readLabel">No reading</span>
+      </div>
+      <div class="reading-conf" id="readConf"></div>
+      <p class="sr-only" aria-live="polite" id="srReading"></p>
+
+      <p class="sub-head">Recent readings</p>
+      <div class="history" id="history"></div>
+
+      <p class="sub-head">All scores</p>
+      <div id="bars"></div>
+
+      <div class="meta">
+        <span id="metaRate">–</span>
+        <span id="metaLatency">–</span>
+      </div>
+
+      <div class="endpoint">
+        <input id="endpointInput" type="text" value="/predict" aria-label="Prediction endpoint" spellcheck="false">
+        <button id="endpointBtn">Apply</button>
+      </div>
+    </section>
+
+  </div>
+
+  <footer>This reports facial expressions, not felt emotions, and accuracy varies from face to face. Frames are sent to the endpoint above and are not stored by this page.</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ------------------------------------------------------------------
+     Backend contract this page expects (all fields optional-tolerant):
+
+       POST <endpoint>   { "image": "data:image/jpeg;base64,..." }
+
+       200 { "emotion": "happy",
+             "confidence": 91.4,                 // 0-1 or 0-100, number or string
+             "probabilities": { "happy": 91.4, ... },   // 0-1 or 0-100
+             "face_box": { "x":.., "y":.., "w":.., "h":.. } }  // or [x,y,w,h]
+                                                  // or x1,y1,x2,y2 / left,top,width,height
+
+       200 { "error": "no_face_detected" }
+
+     face_box is read in the coordinate space of the JPEG that was sent
+     (CAPTURE_WIDTH px wide), which is what a server-side decode sees.
+  ------------------------------------------------------------------ */
+
+  var EMOTIONS = ["angry", "disgust", "fear", "happy", "neutral", "sad", "surprise"];
+
+  var EMOJI = {
+    angry: "\uD83D\uDE20", disgust: "\uD83E\uDD22", fear: "\uD83D\uDE28",
+    happy: "\uD83D\uDE00", neutral: "\uD83D\uDE10", sad: "\uD83D\uDE22",
+    surprise: "\uD83D\uDE32"
+  };
+
+  // Plain hex values, set directly on each bar-fill element from JS.
+  // (Not resolved through nested CSS custom properties, which some
+  // browsers fail to apply when the property is injected via innerHTML.)
+  var BAR_COLOR = {
+    angry: "#e0655c", disgust: "#8fbf62", fear: "#a98cd6",
+    happy: "#f0c059", neutral: "#8aa2ab", sad: "#5f9bd0",
+    surprise: "#e08fb8"
+  };
+
+  var CAPTURE_WIDTH   = 480;   // px sent to the backend
+  var JPEG_QUALITY    = 0.75;
+  var BASE_INTERVAL   = 350;   // ms between requests when healthy
+  var MAX_INTERVAL    = 4000;  // ms ceiling when the backend is failing
+  var REQUEST_TIMEOUT = 8000;  // ms
+  var SMOOTH_ALPHA    = 0.45;  // EMA weight on the newest frame
+  var MAX_HISTORY     = 16;
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var video      = $("video"),
+      overlay    = $("overlay"),
+      stage      = $("stage"),
+      stageMsg   = $("stageMsg"),
+      statusEl   = $("status"),
+      statusText = $("statusText"),
+      readEmoji  = $("readEmoji"),
+      readLabel  = $("readLabel"),
+      readConf   = $("readConf"),
+      srReading  = $("srReading"),
+      historyEl  = $("history"),
+      barsEl     = $("bars"),
+      metaRate   = $("metaRate"),
+      metaLat    = $("metaLatency"),
+      startBtn   = $("startBtn"),
+      pauseBtn   = $("pauseBtn"),
+      stopBtn    = $("stopBtn"),
+      deviceSel  = $("deviceSelect"),
+      mirrorChk  = $("mirrorChk"),
+      smoothChk  = $("smoothChk"),
+      boxChk     = $("boxChk"),
+      epInput    = $("endpointInput"),
+      epBtn      = $("endpointBtn");
+
+  var endpoint   = "/predict";
+  var stream     = null;
+  var loopTimer  = null;
+  var inFlight   = null;         // AbortController
+  var active     = false;        // camera on and loop scheduled
+  var paused     = false;
+  var interval   = BASE_INTERVAL;
+  var failures   = 0;
+  var smoothed   = null;         // {emotion: 0..100}
+  var lastLabel  = null;
+  var lastBox    = null;
+  var captureW   = 0, captureH = 0;
+  var frameTimes = [];
+
+  var capture    = document.createElement("canvas");
+  var captureCtx = capture.getContext("2d", { willReadFrequently: false });
+  var overlayCtx = overlay.getContext("2d");
+
+  var bars = {};
+
+  /* ---------- build the score rows once ---------- */
+  EMOTIONS.forEach(function (emo) {
+    var row = document.createElement("div");
+    row.className = "bar-row";
+    row.innerHTML =
+      '<span class="bar-label">' + emo + '</span>' +
+      '<span class="bar-track"><span class="bar-fill"></span></span>' +
+      '<span class="bar-pct">0%</span>';
+    barsEl.appendChild(row);
+    bars[emo] = { row: row, fill: row.querySelector(".bar-fill"), pct: row.querySelector(".bar-pct"), value: 0, raf: null };
+    bars[emo].fill.style.background = BAR_COLOR[emo] || "#5fd0c5";
+  });
+
+  /* ---------- small helpers ---------- */
+
+  function setStatus(state, text) {
+    statusEl.setAttribute("data-state", state);
+    statusText.textContent = text;
+  }
+
+  function showStageMsg(title, detail) {
+    stageMsg.innerHTML = "";
+    var s = document.createElement("strong");
+    s.textContent = title;
+    var d = document.createElement("span");
+    d.textContent = detail || "";
+    stageMsg.appendChild(s);
+    stageMsg.appendChild(d);
+    stageMsg.classList.add("show");
+  }
+
+  function hideStageMsg() { stageMsg.classList.remove("show"); }
+
+  // Accepts 0-1 or 0-100, numbers or numeric strings; returns 0-100.
+  function toPercent(value, scaleHint) {
+    var n = typeof value === "string" ? parseFloat(value) : value;
+    if (typeof n !== "number" || !isFinite(n)) return 0;
+    if (n < 0) n = 0;
+    if (scaleHint === "fraction") n *= 100;
+    if (n > 100) n = 100;
+    return n;
+  }
+
+  // Decide once per response whether the payload is 0-1 or 0-100.
+  function detectScale(probs) {
+    var max = 0, sum = 0, count = 0, k, n;
+    for (k in probs) {
+      if (!Object.prototype.hasOwnProperty.call(probs, k)) continue;
+      n = typeof probs[k] === "string" ? parseFloat(probs[k]) : probs[k];
+      if (typeof n !== "number" || !isFinite(n)) continue;
+      if (n > max) max = n;
+      sum += n; count++;
+    }
+    if (count === 0) return "percent";
+    if (max > 1.5) return "percent";
+    if (sum > 0 && sum <= 1.5) return "fraction";
+    return max <= 1 ? "fraction" : "percent";
+  }
+
+  function normaliseProbs(raw) {
+    var out = {}, i, emo;
+    if (!raw) return null;
+
+    // Some backends send a parallel array instead of a dict.
+    if (Array.isArray(raw)) {
+      var arr = {};
+      for (i = 0; i < EMOTIONS.length; i++) arr[EMOTIONS[i]] = raw[i];
+      raw = arr;
+    }
+    if (typeof raw !== "object") return null;
+
+    var scale = detectScale(raw);
+    var found = false;
+
+    for (i = 0; i < EMOTIONS.length; i++) {
+      emo = EMOTIONS[i];
+      var v = raw[emo];
+      if (v === undefined) v = raw[emo.charAt(0).toUpperCase() + emo.slice(1)];
+      if (v === undefined) v = raw[emo.toUpperCase()];
+      if (v !== undefined) found = true;
+      out[emo] = toPercent(v, scale);
+    }
+    return found ? out : null;
+  }
+
+  function normaliseBox(box) {
+    if (!box) return null;
+    var x, y, w, h;
+
+    if (Array.isArray(box) && box.length >= 4) {
+      x = +box[0]; y = +box[1]; w = +box[2]; h = +box[3];
+    } else if (typeof box === "object") {
+      x = +(box.x !== undefined ? box.x : box.left !== undefined ? box.left : box.x1);
+      y = +(box.y !== undefined ? box.y : box.top  !== undefined ? box.top  : box.y1);
+      if (box.w !== undefined || box.width !== undefined) {
+        w = +(box.w !== undefined ? box.w : box.width);
+        h = +(box.h !== undefined ? box.h : box.height);
+      } else if (box.x2 !== undefined && box.y2 !== undefined) {
+        w = +box.x2 - x; h = +box.y2 - y;
+      } else if (box.right !== undefined && box.bottom !== undefined) {
+        w = +box.right - x; h = +box.bottom - y;
+      }
+    }
+    if (![x, y, w, h].every(function (n) { return typeof n === "number" && isFinite(n); })) return null;
+    if (w <= 0 || h <= 0) return null;
+    return { x: x, y: y, w: w, h: h };
+  }
+
+  function topOf(probs) {
+    var best = null, bestVal = -1, i, emo;
+    for (i = 0; i < EMOTIONS.length; i++) {
+      emo = EMOTIONS[i];
+      if (probs[emo] > bestVal) { bestVal = probs[emo]; best = emo; }
+    }
+    return { emotion: best, value: bestVal < 0 ? 0 : bestVal };
+  }
+
+  /* ---------- rendering ---------- */
+
+  var BAR_ANIM_MS = 550;
+  var EASE_OUT = function (t) { return 1 - Math.pow(1 - t, 3); };
+  var prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function animateBarTo(emo, target) {
+    var b = bars[emo];
+    if (!b) return;
+
+    if (prefersReducedMotion) {
+      b.value = target;
+      b.fill.style.width = target.toFixed(1) + "%";
+      b.pct.textContent = Math.round(target) + "%";
+      return;
+    }
+
+    var from = b.value;
+    if (Math.abs(from - target) < 0.05) return; // nothing worth animating
+
+    if (b.raf) cancelAnimationFrame(b.raf);
+    var start = null;
+
+    function step(ts) {
+      if (start === null) start = ts;
+      var t = Math.min(1, (ts - start) / BAR_ANIM_MS);
+      var eased = EASE_OUT(t);
+      var current = from + (target - from) * eased;
+
+      b.value = current;
+      b.fill.style.width = current.toFixed(1) + "%";
+      b.pct.textContent = Math.round(current) + "%";
+
+      if (t < 1) {
+        b.raf = requestAnimationFrame(step);
+      } else {
+        b.raf = null;
+        b.value = target; // land exactly on target, no drift
+      }
+    }
+    b.raf = requestAnimationFrame(step);
+  }
+
+  function renderScores(probs, top) {
+    EMOTIONS.forEach(function (emo) {
+      var pct = probs[emo] || 0;
+      animateBarTo(emo, pct);
+      bars[emo].row.classList.toggle("lead", emo === top);
+    });
+  }
+
+  function clearScores() {
+    EMOTIONS.forEach(function (emo) {
+      var b = bars[emo];
+      if (b.raf) { cancelAnimationFrame(b.raf); b.raf = null; }
+      b.value = 0;
+      b.fill.style.width = "0%";
+      b.pct.textContent = "0%";
+      b.row.classList.remove("lead");
+    });
+  }
+
+  function renderReading(emotion, confidence) {
+    readEmoji.textContent = EMOJI[emotion] || "?";
+    readLabel.textContent = emotion;
+    readLabel.style.setProperty("--reading-color", "var(--" + emotion + ")");
+    readConf.textContent = confidence.toFixed(1) + "% confidence";
+    srReading.textContent = emotion + ", " + Math.round(confidence) + " percent confidence";
+  }
+
+  function clearReading(label) {
+    readEmoji.textContent = "–";
+    readLabel.textContent = label;
+    readLabel.style.removeProperty("--reading-color");
+    readConf.textContent = "";
+  }
+
+  function pushHistory(emotion) {
+    if (emotion === lastLabel) return;      // only log changes, not every frame
+    lastLabel = emotion;
+
+    var item = document.createElement("div");
+    item.className = "history-item";
+    item.title = emotion;
+    item.textContent = EMOJI[emotion] || "?";
+    historyEl.appendChild(item);
+
+    while (historyEl.children.length > MAX_HISTORY) {
+      historyEl.removeChild(historyEl.firstChild);
+    }
+  }
+
+  function sizeOverlay() {
+    var rect = stage.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+    if (overlay.width !== w || overlay.height !== h) {
+      overlay.width = w;
+      overlay.height = h;
+    }
+    return { w: w, h: h, dpr: dpr };
+  }
+
+  function drawBox(box) {
+    var dim = sizeOverlay();
+    overlayCtx.clearRect(0, 0, dim.w, dim.h);
+    if (!box || !boxChk.checked || !captureW || !captureH) return;
+
+    // The stage uses object-fit: cover, so replicate that mapping.
+    var scale = Math.max(dim.w / captureW, dim.h / captureH);
+    var offX = (dim.w - captureW * scale) / 2;
+    var offY = (dim.h - captureH * scale) / 2;
+
+    var x = box.x * scale + offX,
+        y = box.y * scale + offY,
+        w = box.w * scale,
+        h = box.h * scale;
+
+    overlayCtx.lineWidth = Math.max(2, 2 * dim.dpr);
+    overlayCtx.strokeStyle = "#5fd0c5";
+    overlayCtx.lineJoin = "round";
+
+    // corner brackets rather than a full rectangle
+    var arm = Math.min(w, h) * 0.22;
+    var corners = [
+      [x, y, 1, 1], [x + w, y, -1, 1],
+      [x, y + h, 1, -1], [x + w, y + h, -1, -1]
+    ];
+    corners.forEach(function (c) {
+      overlayCtx.beginPath();
+      overlayCtx.moveTo(c[0] + c[2] * arm, c[1]);
+      overlayCtx.lineTo(c[0], c[1]);
+      overlayCtx.lineTo(c[0], c[1] + c[3] * arm);
+      overlayCtx.stroke();
+    });
+  }
+
+  function recordFrame(ms) {
+    frameTimes.push(Date.now());
+    while (frameTimes.length > 12) frameTimes.shift();
+    if (frameTimes.length > 1) {
+      var span = (frameTimes[frameTimes.length - 1] - frameTimes[0]) / 1000;
+      var rate = span > 0 ? (frameTimes.length - 1) / span : 0;
+      metaRate.textContent = rate.toFixed(1) + " frames/s";
+    }
+    metaLat.textContent = Math.round(ms) + " ms round trip";
+  }
+
+  /* ---------- camera ---------- */
+
+  function supported() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  }
+
+  function cameraErrorText(err) {
+    var name = err && err.name;
+    if (name === "NotAllowedError" || name === "SecurityError") {
+      return "Camera permission was denied. Allow camera access for this site, then start again.";
+    }
+    if (name === "NotFoundError" || name === "OverconstrainedError") {
+      return "No camera was found. Connect one and start again.";
+    }
+    if (name === "NotReadableError") {
+      return "Another app is using the camera. Close it and start again.";
+    }
+    return (err && err.message) || "The camera could not be opened.";
+  }
+
+  function listDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then(function (devices) {
+      var cams = devices.filter(function (d) { return d.kind === "videoinput"; });
+      if (cams.length < 2) { deviceSel.hidden = true; return; }
+      var current = deviceSel.value;
+      deviceSel.innerHTML = "";
+      cams.forEach(function (cam, i) {
+        var opt = document.createElement("option");
+        opt.value = cam.deviceId;
+        opt.textContent = cam.label || ("Camera " + (i + 1));
+        deviceSel.appendChild(opt);
+      });
+      if (current) deviceSel.value = current;
+      deviceSel.hidden = false;
+    }).catch(function () { /* labels unavailable before permission; ignore */ });
+  }
+
+  function startCamera(deviceId) {
+    if (!supported()) {
+      showStageMsg("Camera unavailable", "This browser blocks camera access unless the page is served over https or from localhost.");
+      setStatus("error", "Camera not available");
+      return;
+    }
+
+    var constraints = {
+      video: deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    };
+
+    startBtn.disabled = true;
+    setStatus("warn", "Opening camera");
+
+    navigator.mediaDevices.getUserMedia(constraints).then(function (s) {
+      stopStream();
+      stream = s;
+      video.srcObject = s;
+      return video.play().catch(function () { /* autoplay guard; muted so normally fine */ });
+    }).then(function () {
+      hideStageMsg();
+      active = true;
+      paused = false;
+      failures = 0;
+      interval = BASE_INTERVAL;
+      startBtn.disabled = true;
+      pauseBtn.disabled = false;
+      stopBtn.disabled = false;
+      pauseBtn.textContent = "Pause";
+      setStatus("live", "Analysing");
+      listDevices();
+      scheduleNext(0);
+    }).catch(function (err) {
+      startBtn.disabled = false;
+      showStageMsg("Camera did not open", cameraErrorText(err));
+      setStatus("error", "Camera blocked");
+    });
+  }
+
+  function stopStream() {
+    if (stream) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null;
+    }
+  }
+
+  function stopAll() {
+    active = false;
+    paused = false;
+    clearTimeout(loopTimer);
+    if (inFlight) { inFlight.abort(); inFlight = null; }
+    stopStream();
+    video.srcObject = null;
+    lastBox = null;
+    smoothed = null;
+    lastLabel = null;
+    frameTimes = [];
+    drawBox(null);
+    clearScores();
+    clearReading("No reading");
+    metaRate.textContent = "–";
+    metaLat.textContent = "–";
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+    stopBtn.disabled = true;
+    pauseBtn.textContent = "Pause";
+    showStageMsg("Camera off", "Select Start camera to begin.");
+    setStatus("idle", "Stopped");
+  }
+
+  /* ---------- analysis loop ---------- */
+
+  function scheduleNext(delay) {
+    clearTimeout(loopTimer);
+    if (!active) return;
+    loopTimer = setTimeout(tick, delay === undefined ? interval : delay);
+  }
+
+  function grabFrame() {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+
+    var w = Math.min(CAPTURE_WIDTH, vw);
+    var h = Math.round(w * vh / vw);
+    if (capture.width !== w || capture.height !== h) {
+      capture.width = w;
+      capture.height = h;
+    }
+    captureW = w;
+    captureH = h;
+    captureCtx.drawImage(video, 0, 0, w, h);
+    try {
+      return capture.toDataURL("image/jpeg", JPEG_QUALITY);
+    } catch (e) {
+      return null;                       // tainted canvas, shouldn't happen with getUserMedia
+    }
+  }
+
+  function applySmoothing(probs) {
+    if (!smoothChk.checked || !smoothed) {
+      smoothed = probs;
+      return probs;
+    }
+    var out = {};
+    EMOTIONS.forEach(function (emo) {
+      out[emo] = smoothed[emo] * (1 - SMOOTH_ALPHA) + probs[emo] * SMOOTH_ALPHA;
+    });
+    smoothed = out;
+    return out;
+  }
+
+  function onNoFace() {
+    failures = 0;
+    interval = BASE_INTERVAL;
+    smoothed = null;
+    lastLabel = null;
+    lastBox = null;
+    drawBox(null);
+    clearScores();
+    clearReading("No face in frame");
+    setStatus("warn", "No face detected");
+  }
+
+  function onBackendTrouble(message) {
+    failures++;
+    interval = Math.min(MAX_INTERVAL, BASE_INTERVAL * Math.pow(2, Math.min(failures, 4)));
+    setStatus("error", message);
+    if (failures === 1) return;
+    clearScores();
+    clearReading("No reading");
+    drawBox(null);
+  }
+
+  function tick() {
+    if (!active) return;
+
+    if (paused || document.hidden) { scheduleNext(400); return; }
+    if (video.readyState < 2 || !video.videoWidth) { scheduleNext(200); return; }
+
+    var image = grabFrame();
+    if (!image) { scheduleNext(200); return; }
+
+    var controller = new AbortController();
+    inFlight = controller;
+    var timer = setTimeout(function () { controller.abort(); }, REQUEST_TIMEOUT);
+    var started = performance.now();
+
+    fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ image: image }),
+      signal: controller.signal,
+      cache: "no-store"
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Backend returned " + res.status);
+      return res.text();
+    }).then(function (text) {
+      var data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error("Backend sent a non-JSON reply");
+      }
+      handleResult(data, performance.now() - started);
+    }).catch(function (err) {
+      if (err && err.name === "AbortError") {
+        if (active && !controller.signal.reason) onBackendTrouble("Request timed out");
+      } else if (err instanceof TypeError) {
+        onBackendTrouble("Cannot reach " + endpoint);
+      } else {
+        onBackendTrouble(err.message || "Request failed");
+      }
+    }).then(function () {
+      clearTimeout(timer);
+      if (inFlight === controller) inFlight = null;
+      scheduleNext();
+    });
+  }
+
+  function handleResult(data, latency) {
+    if (!data || typeof data !== "object") {
+      onBackendTrouble("Unexpected response shape");
+      return;
+    }
+
+    if (data.error) {
+      if (String(data.error).indexOf("no_face") !== -1 || String(data.error).indexOf("no face") !== -1) {
+        onNoFace();
+      } else {
+        onBackendTrouble(String(data.error));
+      }
+      return;
+    }
+
+    // Some backends wrap a single face in a list.
+    if (!data.emotion && Array.isArray(data.faces)) {
+      if (data.faces.length === 0) { onNoFace(); return; }
+      data = data.faces[0];
+    }
+    if (!data.emotion && data.prediction) data = data.prediction;
+
+    var probs = normaliseProbs(data.probabilities || data.scores || data.probs);
+    var label = typeof data.emotion === "string" ? data.emotion.toLowerCase() : null;
+
+    if (!probs && !label) { onNoFace(); return; }
+
+    if (!probs) {
+      probs = {};
+      EMOTIONS.forEach(function (e) { probs[e] = 0; });
+      probs[label] = toPercent(data.confidence, detectScale({ c: data.confidence })) || 100;
+    }
+    if (!label || EMOTIONS.indexOf(label) === -1) {
+      label = topOf(probs).emotion;
+    }
+
+    failures = 0;
+    interval = BASE_INTERVAL;
+
+    var shown = applySmoothing(probs);
+    var top = topOf(shown);
+    var emotion = smoothChk.checked ? top.emotion : label;
+    var confidence = smoothChk.checked
+      ? top.value
+      : (data.confidence !== undefined ? toPercent(data.confidence, detectScale({ c: data.confidence })) : probs[label]);
+
+    setStatus("live", "Analysing");
+    renderScores(shown, emotion);
+    renderReading(emotion, confidence);
+    pushHistory(emotion);
+
+    lastBox = normaliseBox(data.face_box || data.box || data.bbox || data.face);
+    drawBox(lastBox);
+    recordFrame(latency);
+  }
+
+  /* ---------- wiring ---------- */
+
+  startBtn.addEventListener("click", function () {
+    startCamera(deviceSel.hidden ? null : deviceSel.value || null);
+  });
+
+  pauseBtn.addEventListener("click", function () {
+    if (!active) return;
+    paused = !paused;
+    pauseBtn.textContent = paused ? "Resume" : "Pause";
+    if (paused) {
+      setStatus("idle", "Paused");
+    } else {
+      setStatus("live", "Analysing");
+      scheduleNext(0);
+    }
+  });
+
+  stopBtn.addEventListener("click", stopAll);
+
+  deviceSel.addEventListener("change", function () {
+    if (active) startCamera(deviceSel.value);
+  });
+
+  mirrorChk.addEventListener("change", function () {
+    stage.classList.toggle("mirrored", mirrorChk.checked);
+  });
+  stage.classList.toggle("mirrored", mirrorChk.checked);
+
+  boxChk.addEventListener("change", function () { drawBox(lastBox); });
+
+  smoothChk.addEventListener("change", function () { smoothed = null; });
+
+  function applyEndpoint() {
+    var value = epInput.value.trim();
+    if (!value) { epInput.value = endpoint; return; }
+    endpoint = value;
+    failures = 0;
+    interval = BASE_INTERVAL;
+    setStatus(active && !paused ? "live" : "idle", "Sending frames to " + endpoint);
+    if (active && !paused) scheduleNext(0);
+  }
+  epBtn.addEventListener("click", applyEndpoint);
+  epInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); applyEndpoint(); }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.code === "Space" && active) { e.preventDefault(); pauseBtn.click(); }
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && active && !paused) scheduleNext(0);
+  });
+
+  window.addEventListener("resize", function () { drawBox(lastBox); });
+
+  window.addEventListener("pagehide", function () {
+    clearTimeout(loopTimer);
+    if (inFlight) inFlight.abort();
+    stopStream();
+  });
+
+  if (!supported()) {
+    showStageMsg("Camera unavailable", "Open this page over https or from localhost to use the camera.");
+    setStatus("error", "Camera not available");
+    startBtn.disabled = true;
+  }
+})();
+</script>
+</body>
+</html>
