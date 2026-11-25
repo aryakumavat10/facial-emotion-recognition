@@ -3,6 +3,10 @@
 A CNN that classifies facial expressions into 7 emotions (angry, disgust,
 fear, happy, neutral, sad, surprise), with a live webcam demo.
 
+## Project Status
+
+The project source code and trained model are available in this repository. Local execution and testing are still in progress.
+
 ## Step 1: Install dependencies
 
 ```bash
