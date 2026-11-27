@@ -1,0 +1,27 @@
+# virtual environments
+.venv/
+venv/
+
+# python cache
+__pycache__/
+*.pyc
+
+# dataset is large - download it from Kaggle instead of committing it
+dataset/
+
+# training output
+training_curves.png
+
+# editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+.venv-test/
+env/
+*.backup
+*.bak
+test_face.jpg
+.env
+.env.*
+!.env.example
