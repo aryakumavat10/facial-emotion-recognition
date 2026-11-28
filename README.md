@@ -160,31 +160,35 @@ The training script saves the trained model as `emotion_model.h5` and generates 
 
 ## Model Evaluation
 
-The ONNX model was evaluated on the FER2013 `PrivateTest` split, containing 3,589 images.
+The updated CNN model (v2) was trained using the FER2013 Training split, with the PublicTest split used for validation.
+
+The final model was evaluated on the FER2013 PrivateTest split, containing 3,589 images.
 
 | Metric | Result |
 |---|---:|
 | Total images | 3,589 |
-| Correct predictions | 2,039 |
-| Incorrect predictions | 1,550 |
-| Overall accuracy | 56.81% |
+| Correct predictions | 2,155 |
+| Incorrect predictions | 1,434 |
+| Overall accuracy | 60.04% |
+
+The previous model achieved 56.81% accuracy on the same holdout split. The updated model improved by 3.23 percentage points.
 
 ### Per-Class Performance
 
 | Emotion | Precision | Recall | F1-Score |
 |---|---:|---:|---:|
-| Angry | 54.20% | 43.38% | 48.19% |
-| Disgust | 42.86% | 10.91% | 17.39% |
-| Fear | 46.53% | 12.69% | 19.94% |
-| Happy | 80.20% | 81.57% | 80.88% |
-| Neutral | 44.27% | 75.24% | 55.74% |
-| Sad | 41.81% | 48.99% | 45.12% |
-| Surprise | 71.35% | 65.87% | 68.50% |
+| Angry | 52.11% | 47.86% | 49.89% |
+| Disgust | 51.28% | 36.36% | 42.55% |
+| Fear | 48.28% | 23.86% | 31.94% |
+| Happy | 81.16% | 84.30% | 82.70% |
+| Neutral | 54.44% | 66.61% | 59.91% |
+| Sad | 41.89% | 54.38% | 47.33% |
+| Surprise | 75.52% | 70.43% | 72.89% |
 
-The results show that performance varies across emotion classes. The model performs better for happy and surprise expressions, while disgust and fear have low recall. These limitations can affect real-time predictions.
+The model performs best on happy and surprise expressions. Fear remains a challenging class, with a recall of 23.86%. Disgust also remains difficult to classify reliably.
+
+The confusion matrix is available in `confusion_matrix.csv`.
 
 The evaluation uses preprocessed FER2013 images. Webcam predictions may differ because face detection, lighting, camera quality, facial position, and cropping can affect the input.
 
 The system classifies visible facial-expression patterns. Its predictions should not be treated as a definitive measure of a person's actual emotional state.
-
-The confusion matrix is available in `confusion_matrix.csv`.
