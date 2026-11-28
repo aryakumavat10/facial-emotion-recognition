@@ -887,8 +887,13 @@
   function onBackendTrouble(message) {
     failures++;
     interval = Math.min(MAX_INTERVAL, BASE_INTERVAL * Math.pow(2, Math.min(failures, 4)));
+
+    // Reset stale predictions after a backend failure.
+    smoothed = null;
+    lastLabel = null;
+    lastBox = null;
+
     setStatus("error", message);
-    if (failures === 1) return;
     clearScores();
     clearReading("No reading");
     drawBox(null);
