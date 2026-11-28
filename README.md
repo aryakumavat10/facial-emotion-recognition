@@ -1,121 +1,159 @@
-# Facial Emotion Recognition — Beginner Project
+# Facial Emotion Recognition System
 
-A CNN that classifies facial expressions into 7 emotions (angry, disgust,
-fear, happy, neutral, sad, surprise), with a live webcam demo.
+A real-time facial expression classification project that uses a Convolutional Neural Network (CNN), OpenCV, and Flask to classify facial expressions into seven categories.
 
-## Step 1: Install dependencies
+## Features
 
-```bash
-pip install -r requirements.txt
-```
+- Detects faces using OpenCV Haar Cascade.
+- Classifies facial expressions into seven categories.
+- Supports real-time webcam-based prediction.
+- Displays prediction confidence scores.
+- Provides a browser-based interface using Flask.
+- Uses ONNX Runtime for web-app model inference.
 
-(If you're on Colab, TensorFlow and OpenCV are usually pre-installed —
-you can skip straight to Step 2.)
+## Emotion Categories
 
-## Step 2: Get the dataset
+- Angry
+- Disgust
+- Fear
+- Happy
+- Neutral
+- Sad
+- Surprise
 
-Download the **FER2013** dataset. The easiest version to use with this
-code is the folder-organized version on Kaggle, search for:
+## Technologies Used
 
-> "FER2013 dataset folder" or "Face expression recognition dataset" on kaggle.com
+| Technology | Purpose |
+|---|---|
+| Python | Main programming language |
+| TensorFlow / Keras | CNN model training |
+| OpenCV | Face detection and image processing |
+| ONNX Runtime | Model inference in the web app |
+| Flask | Backend web framework |
+| HTML, CSS, JavaScript | Frontend interface |
+| FER2013 | Facial expression dataset |
 
-You want a version where images are already sorted into folders by
-emotion name (angry/, happy/, sad/, etc.) rather than the raw CSV pixel
-format — that's what `train.py` expects.
+## Project Structure
 
-## Step 3: Arrange your folders
-
-Unzip the dataset so it matches this exact structure:
-
-```
-emotion_recognition/
-├── dataset/
-│   ├── train/
-│   │   ├── angry/
-│   │   ├── disgust/
-│   │   ├── fear/
-│   │   ├── happy/
-│   │   ├── neutral/
-│   │   ├── sad/
-│   │   └── surprise/
-│   └── test/
-│       ├── angry/
-│       ├── disgust/
-│       ├── fear/
-│       ├── happy/
-│       ├── neutral/
-│       ├── sad/
-│       └── surprise/
+```text
+emotion-recognition/
+├── frontend/
+│   └── index.html
+├── app.py
 ├── model.py
 ├── train.py
 ├── webcam_demo.py
-└── requirements.txt
+├── emotion_model.h5
+├── emotion_model.onnx
+├── haarcascade_frontalface_default.xml
+├── requirements.txt
+└── README.md
 ```
 
-Folder names must be lowercase and match exactly — Keras uses them to
-auto-generate your class labels.
+## Installation
 
-## Step 4: Train the model
+### 1. Clone the repository
 
 ```bash
-python train.py
+git clone https://github.com/aryakumavat10/facial-emotion-recognition.git
+cd facial-emotion-recognition
 ```
 
-This will:
-- Load and lightly augment your training images
-- Train the CNN for up to 40 epochs (it stops early if it's not improving)
-- Save the best-performing version as `emotion_model.h5`
-- Save an accuracy/loss chart as `training_curves.png`
+### 2. Create and activate a virtual environment
 
-On a free Colab GPU this typically takes 20–40 minutes depending on
-dataset size. On CPU it will be much slower — consider using Colab if
-you don't have a GPU.
+Windows PowerShell:
 
-**What to expect:** somewhere in the 60–70% validation accuracy range is
-a solid, respectable result for this dataset. FER2013 has real label
-noise (even humans agree on the "correct" emotion only ~65% of the
-time), so don't chase 90%+ — instead, use your confusion matrix to talk
-about *which* emotions get confused and why in your writeup.
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
 
-## Step 5: Run the live webcam demo
+Git Bash:
 
 ```bash
-python webcam_demo.py
+python -m venv .venv
+source .venv/Scripts/activate
 ```
 
-This opens your webcam, detects faces frame-by-frame, and overlays the
-predicted emotion + confidence score in real time. Press `q` to quit.
+### 3. Install dependencies
 
-## Step 6: Level it up (optional stretch goals)
+```bash
+python -m pip install -r requirements.txt
+```
 
-- Swap the custom CNN in `model.py` for a pretrained backbone
-  (MobileNetV2 with frozen early layers) — usually boosts accuracy
-  with less training time.
-- Add a confusion matrix plot using `sklearn.metrics.confusion_matrix`
-  to include in your portfolio writeup.
-- Try smoothing predictions over multiple frames in `webcam_demo.py`
-  (e.g. average over the last 5 frames) to reduce jittery flickering
-  between emotion labels.
+## Running the Web Application
 
-## Notes on limitations
+Make sure `emotion_model.onnx` and `haarcascade_frontalface_default.xml` are present in the project root.
 
-Be upfront about these in your portfolio writeup — it shows maturity,
-not weakness:
-- FER2013 has known label noise and skews toward certain demographics,
-  so real-world performance will vary across different faces.
-- Facial expression ≠ actual felt emotion — this system detects
-  *expressions*, which is a meaningfully narrower (and more honest)
-  claim than "detecting emotions."
-
-## Run the web app
+Run:
 
 ```bash
 python app.py
 ```
 
-Then open http://127.0.0.1:5000 in your browser and click **Start camera**.
-The page sends webcam frames to the Flask `/predict` endpoint, which detects the
-face (Haar cascade) and classifies the expression (CNN).
+Open this address in your browser:
 
-> The dataset is not stored in this repo. Download FER2013 (folder format) and
-> place it in `dataset/train` and `dataset/test` before running `train.py`.
+```text
+http://127.0.0.1:5000
+```
+
+Start the camera to view facial expression predictions.
+
+## Running the Webcam Demo
+
+To run the standalone webcam application:
+
+```bash
+python webcam_demo.py
+```
+
+Press `q` to close the webcam window.
+
+## Model Training
+
+The project uses the FER2013 dataset for training.
+
+The training script expects the dataset arranged into training and testing folders, with separate folders for each emotion category:
+
+```text
+dataset/
+├── train/
+│   ├── angry/
+│   ├── disgust/
+│   ├── fear/
+│   ├── happy/
+│   ├── neutral/
+│   ├── sad/
+│   └── surprise/
+└── test/
+    ├── angry/
+    ├── disgust/
+    ├── fear/
+    ├── happy/
+    ├── neutral/
+    ├── sad/
+    └── surprise/
+```
+
+After arranging the dataset, run:
+
+```bash
+python train.py
+```
+
+The training script saves the trained model as `emotion_model.h5` and generates a training accuracy/loss plot.
+
+**Note:** The Flask web application currently loads `emotion_model.onnx`. The training script's H5 output is not automatically converted to ONNX.
+
+## Limitations
+
+- Prediction accuracy depends on lighting, camera quality, face positioning, and dataset quality.
+- Facial expressions do not necessarily represent a person's actual emotional state.
+- Predictions may vary across individuals and real-world conditions.
+
+## Future Improvements
+
+- Improve model performance and evaluation.
+- Add a confusion matrix for detailed classification analysis.
+- Improve prediction stability across video frames.
+- Enhance the user interface and application experience.
